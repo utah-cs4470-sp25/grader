@@ -23,6 +23,10 @@ class ParseSuccessError(Exception):
     pass
 
 
+class RunnerTimeoutError(Exception):
+    """Raised when a single test run exceeds the timeout."""
+
+
 def parse_success(stdout: str) -> tuple[bool, str]:
     """Parse compiler status from stdout and return (succeeded, body_without_last_line)."""
     parts = stdout.strip().rsplit("\n", 1)
@@ -38,27 +42,42 @@ def parse_success(stdout: str) -> tuple[bool, str]:
     if has_success > 1 or has_failure > 1:
         raise ParseSuccessError("Found repeated success/failure markers on last line")
     if has_success == 0 and has_failure == 0:
-        raise ParseSuccessError("Could not find 'Compilation succeeded' or 'Compilation failed' on last line")
+        raise ParseSuccessError(
+            "Could not find 'Compilation succeeded' or 'Compilation failed' on last line"
+        )
     return has_success > has_failure, main_body
 
 
-def run_student(student_dir: Path, flags: str, test_file: Path, timeout: int = 60) -> tuple[bool, str, str]:
+def run_student(
+    student_dir: Path, flags: str, test_file: Path, timeout: int = 60
+) -> tuple[bool, str, str]:
     """Run student compiler for one test and return (succeeded, stdout_body, stderr)."""
-    result = subprocess.run(
-        [
-            "make",
-            "--silent",
-            "--no-print-directory",
-            "-C",
-            str(student_dir),
-            "run",
-            f"FLAGS={flags}",
-            f"TEST={test_file.resolve()}",
-        ],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
+    try:
+        result = subprocess.run(
+            [
+                "make",
+                "--silent",
+                "--no-print-directory",
+                "-C",
+                str(student_dir),
+                "run",
+                f"FLAGS={flags}",
+                f"TEST={test_file.resolve()}",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as exc:
+        parts = [f"Timed out after {timeout}s"]
+        stdout = exc.stdout.decode(errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+        stderr = exc.stderr.decode(errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+        parts.append("-- stdout --")
+        parts.append(stdout.strip() if stdout.strip() else "<empty>")
+        if stderr.strip():
+            parts.append("-- stderr --")
+            parts.append(stderr)
+        raise RunnerTimeoutError("\n".join(parts)) from exc
     try:
         success, body = parse_success(result.stdout)
     except ParseSuccessError as exc:
@@ -110,7 +129,9 @@ def unpretty(text: str) -> str:
     return re.sub(r"\n\s+", " ", text)
 
 
-def check_expected_output(expected_file: Path, actual_body: str, pprinted: bool = False) -> tuple[bool, str]:
+def check_expected_output(
+    expected_file: Path, actual_body: str, pprinted: bool = False
+) -> tuple[bool, str]:
     """Compare actual output with expected file, optionally un-pretty-printing both."""
     if not expected_file.exists():
         return False, f"Missing expected file: {expected_file}"
@@ -136,12 +157,18 @@ def check_expected_output(expected_file: Path, actual_body: str, pprinted: bool 
     return False, delta
 
 
-def check_opt_mode(student_dir: Path, flags: str, test_path: Path, pprinted: bool = False) -> tuple[bool, str]:
+def check_opt_mode(
+    student_dir: Path,
+    flags: str,
+    test_path: Path,
+    pprinted: bool = False,
+    timeout: int = 60,
+) -> tuple[bool, str]:
     """Run and verify optimizer tests against .expected and .expected.opt outputs."""
     expected_o0 = Path(str(test_path) + ".expected")
     expected_opt = Path(str(test_path) + ".expected.opt")
 
-    success_o0, body_o0, _ = run_student(student_dir, "-s", test_path)
+    success_o0, body_o0, _ = run_student(student_dir, "-s", test_path, timeout=timeout)
     if not success_o0:
         return False, "Expected acceptance for opt baseline (-s), got rejection"
     ok_o0, msg_o0 = check_expected_output(expected_o0, body_o0, pprinted=pprinted)
@@ -149,14 +176,72 @@ def check_opt_mode(student_dir: Path, flags: str, test_path: Path, pprinted: boo
         return False, f"Baseline (-s) mismatch:\n{msg_o0}"
 
     opt_flags = f"-s {flags}".strip()
-    success_opt, body_opt, _ = run_student(student_dir, opt_flags, test_path)
+    success_opt, body_opt, _ = run_student(student_dir, opt_flags, test_path, timeout=timeout)
     if not success_opt:
-        return False, f"Expected acceptance for optimized run ({opt_flags}), got rejection"
+        return (
+            False,
+            f"Expected acceptance for optimized run ({opt_flags}), got rejection",
+        )
     ok_opt, msg_opt = check_expected_output(expected_opt, body_opt, pprinted=pprinted)
     if not ok_opt:
         return False, f"Optimized ({opt_flags}) mismatch:\n{msg_opt}"
 
     return True, ""
+
+
+def run_accept(student_dir: Path, flags: str, test_path: Path, timeout: int) -> tuple[bool, str, str]:
+    """Evaluate one accept-mode test and return (failed, details, stderr)."""
+    success, _, stderr = run_student(student_dir, flags, test_path, timeout=timeout)
+    if not success:
+        return True, "Expected acceptance, got rejection", stderr
+    return False, "", stderr
+
+
+def run_reject(student_dir: Path, flags: str, test_path: Path, timeout: int) -> tuple[bool, str, str]:
+    """Evaluate one reject-mode test and return (failed, details, stderr)."""
+    success, _, stderr = run_student(student_dir, flags, test_path, timeout=timeout)
+    if success:
+        return True, "Expected rejection, got acceptance", stderr
+    return False, "", stderr
+
+
+def run_diff(
+    student_dir: Path, flags: str, test_path: Path, pprinted: bool, timeout: int
+) -> tuple[bool, str, str]:
+    """Evaluate one diff-mode test and return (failed, details, stderr)."""
+    success, body, stderr = run_student(student_dir, flags, test_path, timeout=timeout)
+    if not success:
+        return True, "Expected acceptance for diff test, got rejection", stderr
+    expected_file = Path(str(test_path) + ".expected")
+    ok, diff_msg = check_expected_output(expected_file, body, pprinted=pprinted)
+    if not ok:
+        return True, diff_msg, stderr
+    return False, "", stderr
+
+
+def run_opt(
+    student_dir: Path, flags: str, test_path: Path, pprinted: bool, timeout: int
+) -> tuple[bool, str, str]:
+    """Evaluate one opt-mode test and return (failed, details, stderr)."""
+    ok, details = check_opt_mode(student_dir, flags, test_path, pprinted=pprinted, timeout=timeout)
+    if not ok:
+        return True, details, ""
+    return False, "", ""
+
+
+def evaluate_test(
+    mode: str, student_dir: Path, flags: str, test_path: Path, pprinted: bool, timeout: int
+) -> tuple[bool, str, str]:
+    """Dispatch one test to the mode-specific evaluator."""
+    if mode == "accept":
+        return run_accept(student_dir, flags, test_path, timeout)
+    if mode == "reject":
+        return run_reject(student_dir, flags, test_path, timeout)
+    if mode == "diff":
+        return run_diff(student_dir, flags, test_path, pprinted, timeout)
+    if mode == "opt":
+        return run_opt(student_dir, flags, test_path, pprinted, timeout)
+    return True, f"Unknown mode '{mode}'", ""
 
 
 def run_tests(
@@ -166,6 +251,7 @@ def run_tests(
     hw: str | None,
     selected_part: int | None,
     log_path: Path | None,
+    timeout: int,
 ) -> int:
     """Run tests for selected homework/parts and return shell-style exit code."""
     hw_name, homework = get_homework(config, hw)
@@ -187,6 +273,20 @@ def run_tests(
             log_file.write(text)
             if not text.endswith("\n"):
                 log_file.write("\n")
+
+    def log_test_failure(
+        part_idx: int, test_name: str, details: str, stderr: str
+    ) -> None:
+        """Write a single failed test block to the log sink."""
+        if "\n" in details:
+            write_log(f"[part {part_idx}] {test_name}:")
+            write_log(details)
+        else:
+            write_log(f"[part {part_idx}] {test_name}: {details}")
+        if stderr.strip():
+            write_log("-- stderr --")
+            write_log(stderr)
+        write_log("")
 
     for idx, part in part_entries:
         part_dir = tests_root / part["path"]
@@ -210,39 +310,22 @@ def run_tests(
 
         for test_path in tests:
             total += 1
-            test_failed = False
-            details = ""
-            stderr = ""
             try:
-                if mode == "accept":
-                    success, _, stderr = run_student(student_dir, flags, test_path)
-                    if not success:
-                        test_failed = True
-                        details = "Expected acceptance, got rejection"
-                elif mode == "reject":
-                    success, _, stderr = run_student(student_dir, flags, test_path)
-                    if success:
-                        test_failed = True
-                        details = "Expected rejection, got acceptance"
-                elif mode == "diff":
-                    success, body, stderr = run_student(student_dir, flags, test_path)
-                    if not success:
-                        test_failed = True
-                        details = "Expected acceptance for diff test, got rejection"
-                    else:
-                        expected_file = Path(str(test_path) + ".expected")
-                        ok, diff_msg = check_expected_output(expected_file, body, pprinted=pprinted)
-                        if not ok:
-                            test_failed = True
-                            details = diff_msg
-                elif mode == "opt":
-                    ok, opt_msg = check_opt_mode(student_dir, flags, test_path, pprinted=pprinted)
-                    if not ok:
-                        test_failed = True
-                        details = opt_msg
-                else:
-                    test_failed = True
-                    details = f"Unknown mode '{mode}'"
+                test_failed, details, stderr = evaluate_test(
+                    mode=mode,
+                    student_dir=student_dir,
+                    flags=flags,
+                    test_path=test_path,
+                    pprinted=pprinted,
+                    timeout=timeout,
+                )
+            except RunnerTimeoutError as exc:
+                print("T", end="", flush=True)
+                failures += 1
+                write_log(f"[part {idx}] {test_path.name}: timeout")
+                write_log(str(exc))
+                write_log("")
+                continue
             except Exception as exc:
                 print("X", end="", flush=True)
                 failures += 1
@@ -251,18 +334,10 @@ def run_tests(
                 write_log("")
                 continue
 
-                if test_failed:
-                    failures += 1
-                    print("F", end="", flush=True)
-                    if "\n" in details:
-                        write_log(f"[part {idx}] {test_path.name}:")
-                        write_log(details)
-                    else:
-                        write_log(f"[part {idx}] {test_path.name}: {details}")
-                    if stderr.strip():
-                        write_log("-- stderr --")
-                        write_log(stderr)
-                    write_log("")
+            if test_failed:
+                failures += 1
+                print("F", end="", flush=True)
+                log_test_failure(idx, test_path.name, details, stderr)
             else:
                 print(".", end="", flush=True)
 
@@ -296,7 +371,9 @@ def main() -> int:
         help="Student compiler directory (contains Makefile run target)",
     )
     test_cmd.add_argument("--hw", default=None, help="Homework key (default: current)")
-    test_cmd.add_argument("--part", type=int, default=None, help="Part number (1-based)")
+    test_cmd.add_argument(
+        "--part", type=int, default=None, help="Part number (1-based)"
+    )
     test_cmd.add_argument(
         "--tests-root",
         default=str(default_tests_root),
@@ -306,6 +383,12 @@ def main() -> int:
         "--log",
         default=None,
         help="Write detailed test failure logs to a file",
+    )
+    test_cmd.add_argument(
+        "--timeout",
+        type=int,
+        default=60,
+        help="Per-test timeout in seconds (default: 60)",
     )
 
     parser.add_argument(
@@ -327,6 +410,7 @@ def main() -> int:
             hw=args.hw,
             selected_part=args.part,
             log_path=Path(args.log) if args.log else None,
+            timeout=args.timeout,
         )
     print(f"Unknown command: {args.command}", file=sys.stderr)
     return 2
