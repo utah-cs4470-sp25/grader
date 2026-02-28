@@ -1,16 +1,314 @@
 current = "hw2"
 
 [hw2]
-flags = "-l"
 
 [[hw2.parts]]
 mode = "diff"
 path = "hw2/lexer-tests1"
+flags = "-l"
 
 [[hw2.parts]]
 mode = "accept"
 path = "hw2/lexer-tests2"
+flags = "-l"
 
 [[hw2.parts]]
 mode = "reject"
 path = "hw2/lexer-tests3"
+flags = "-l"
+
+[hw3]
+
+[[hw3.parts]]
+mode = "diff"
+path = "hw3/ok"
+flags = "-p"
+
+[[hw3.parts]]
+mode = "diff"
+path = "hw3/ok-fuzzer"
+flags = "-p"
+
+[[hw3.parts]]
+mode = "reject"
+path = "hw3/fail-fuzzer1"
+flags = "-p"
+
+[[hw3.parts]]
+mode = "reject"
+path = "hw3/fail-fuzzer2"
+flags = "-p"
+
+[[hw3.parts]]
+mode = "reject"
+path = "hw3/fail-fuzzer3"
+flags = "-p"
+
+[hw4]
+
+[[hw4.parts]]
+mode = "diff"
+path = "hw4/ok"
+flags = "-p"
+
+[[hw4.parts]]
+mode = "diff"
+path = "hw4/ok-fuzzer"
+flags = "-p"
+
+[[hw4.parts]]
+mode = "reject"
+path = "hw4/fail-fuzzer1"
+flags = "-p"
+
+[[hw4.parts]]
+mode = "reject"
+path = "hw4/fail-fuzzer2"
+flags = "-p"
+
+[[hw4.parts]]
+mode = "reject"
+path = "hw4/fail-fuzzer3"
+flags = "-p"
+
+[hw5]
+
+[[hw5.parts]]
+mode = "diff"
+path = "hw5/ok"
+flags = "-p"
+
+[[hw5.parts]]
+mode = "diff"
+path = "hw5/ok-fuzzer"
+flags = "-p"
+
+[[hw5.parts]]
+mode = "reject"
+path = "hw5/fail-fuzzer1"
+flags = "-p"
+
+[[hw5.parts]]
+mode = "reject"
+path = "hw5/fail-fuzzer2"
+flags = "-p"
+
+[[hw5.parts]]
+mode = "reject"
+path = "hw5/fail-fuzzer3"
+flags = "-p"
+
+[hw6]
+
+[[hw6.parts]]
+mode = "diff"
+path = "hw6/ok"
+flags = "-t"
+
+[[hw6.parts]]
+mode = "diff"
+path = "hw6/ok-fuzzer"
+flags = "-t"
+
+[[hw6.parts]]
+mode = "reject"
+path = "hw6/fail-fuzzer1"
+flags = "-t"
+
+[[hw6.parts]]
+mode = "reject"
+path = "hw6/fail-fuzzer2"
+flags = "-t"
+
+[[hw6.parts]]
+mode = "reject"
+path = "hw6/fail-fuzzer3"
+flags = "-t"
+
+[hw7]
+
+[[hw7.parts]]
+mode = "diff"
+path = "hw7/ok"
+flags = "-t"
+
+[[hw7.parts]]
+mode = "reject"
+path = "hw7/fail"
+flags = "-t"
+
+[[hw7.parts]]
+mode = "diff"
+path = "hw7/ok-fuzzer"
+flags = "-t"
+
+[[hw7.parts]]
+mode = "reject"
+path = "hw7/fail-fuzzer"
+flags = "-t"
+
+[hw8]
+
+[[hw8.parts]]
+mode = "diff"
+path = "hw8/ok"
+flags = "-i"
+
+[[hw8.parts]]
+mode = "diff"
+path = "hw8/ok-fuzzer"
+flags = "-i"
+
+[hw9]
+
+[[hw9.parts]]
+mode = "diff"
+path = "hw9/ok"
+flags = "-i"
+
+[[hw9.parts]]
+mode = "diff"
+path = "hw9/ok-fuzzer"
+flags = "-i"
+
+[hw10]
+
+[[hw10.parts]]
+mode = "diff"
+path = "hw10/ok"
+flags = "-s"
+
+[[hw10.parts]]
+mode = "diff"
+path = "hw10/ok-fuzzer1"
+flags = "-s"
+
+[[hw10.parts]]
+mode = "diff"
+path = "hw10/ok-fuzzer2"
+flags = "-s"
+
+[hw11]
+
+[[hw11.parts]]
+mode = "diff"
+path = "hw11/ok1"
+flags = "-s"
+
+[[hw11.parts]]
+mode = "diff"
+path = "hw11/ok2"
+flags = "-s"
+
+[[hw11.parts]]
+mode = "diff"
+path = "hw11/ok3"
+flags = "-s"
+
+[[hw11.parts]]
+mode = "diff"
+path = "hw11/ok-fuzzer1"
+flags = "-s"
+
+[[hw11.parts]]
+mode = "diff"
+path = "hw11/ok-fuzzer2"
+flags = "-s"
+
+[hw12]
+
+[[hw12.parts]]
+mode = "diff"
+path = "hw12/if"
+flags = "-s"
+
+[[hw12.parts]]
+mode = "diff"
+path = "hw12/index"
+flags = "-s"
+
+[[hw12.parts]]
+mode = "diff"
+path = "hw12/sum"
+flags = "-s"
+
+[[hw12.parts]]
+mode = "diff"
+path = "hw12/array"
+flags = "-s"
+
+[[hw12.parts]]
+mode = "diff"
+path = "hw12/args"
+flags = "-s"
+
+[[hw12.parts]]
+mode = "diff"
+path = "hw12/fuzzer"
+flags = "-s"
+
+[hw13]
+
+[[hw13.parts]]
+mode = "opt"
+path = "hw13/ok1"
+flags = "-O1"
+
+[[hw13.parts]]
+mode = "opt"
+path = "hw13/ok2"
+flags = "-O1"
+
+[[hw13.parts]]
+mode = "opt"
+path = "hw13/ok3"
+flags = "-O1"
+
+[[hw13.parts]]
+mode = "opt"
+path = "hw13/ok4"
+flags = "-O1"
+
+[[hw13.parts]]
+mode = "opt"
+path = "hw13/ok5"
+flags = "-O1"
+
+[hw14]
+
+[[hw14.parts]]
+mode = "opt"
+path = "hw14"
+flags = "-O3"
+
+[hw15]
+
+[[hw15.parts]]
+mode = "diff"
+path = "hw15/ok1"
+flags = "-s"
+
+[[hw15.parts]]
+mode = "diff"
+path = "hw15/ok2"
+flags = "-s"
+
+[[hw15.parts]]
+mode = "opt"
+path = "hw15/ok3"
+flags = "-O3"
+
+[[hw15.parts]]
+mode = "reject"
+path = "hw15/fail-fuzzer1"
+flags = "-t"
+
+[[hw15.parts]]
+mode = "diff"
+path = "hw15/ok-fuzzer1"
+flags = "-s"
+
+[[hw15.parts]]
+mode = "diff"
+path = "hw15/ok-fuzzer2"
+flags = "-s"
