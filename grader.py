@@ -113,6 +113,48 @@ def check_diff_output(test_file: Path, actual_body: str) -> tuple[bool, str]:
     return False, delta
 
 
+def check_expected_output(expected_file: Path, actual_body: str) -> tuple[bool, str]:
+    if not expected_file.exists():
+        return False, f"Missing expected file: {expected_file}"
+    expected = expected_file.read_text().strip().splitlines()
+    actual = actual_body.strip().splitlines()
+    if expected == actual:
+        return True, ""
+    delta = "\n".join(
+        difflib.unified_diff(
+            expected,
+            actual,
+            fromfile=str(expected_file.name),
+            tofile="student-output",
+            lineterm="",
+            n=3,
+        )
+    )
+    return False, delta
+
+
+def check_opt_mode(student_dir: Path, flags: str, test_path: Path) -> tuple[bool, str]:
+    expected_o0 = Path(str(test_path) + ".expected")
+    expected_opt = Path(str(test_path) + ".expected.opt")
+
+    success_o0, body_o0, _ = run_student(student_dir, "-s", test_path)
+    if not success_o0:
+        return False, "Expected acceptance for opt baseline (-s), got rejection"
+    ok_o0, msg_o0 = check_expected_output(expected_o0, body_o0)
+    if not ok_o0:
+        return False, f"Baseline (-s) mismatch:\n{msg_o0}"
+
+    opt_flags = f"-s {flags}".strip()
+    success_opt, body_opt, _ = run_student(student_dir, opt_flags, test_path)
+    if not success_opt:
+        return False, f"Expected acceptance for optimized run ({opt_flags}), got rejection"
+    ok_opt, msg_opt = check_expected_output(expected_opt, body_opt)
+    if not ok_opt:
+        return False, f"Optimized ({opt_flags}) mismatch:\n{msg_opt}"
+
+    return True, ""
+
+
 def run_tests(
     config: dict,
     tests_root: Path,
@@ -161,8 +203,38 @@ def run_tests(
 
         for test_path in tests:
             total += 1
+            test_failed = False
+            details = ""
+            stderr = ""
             try:
-                success, body, stderr = run_student(student_dir, flags, test_path)
+                if mode == "accept":
+                    success, _, stderr = run_student(student_dir, flags, test_path)
+                    if not success:
+                        test_failed = True
+                        details = "Expected acceptance, got rejection"
+                elif mode == "reject":
+                    success, _, stderr = run_student(student_dir, flags, test_path)
+                    if success:
+                        test_failed = True
+                        details = "Expected rejection, got acceptance"
+                elif mode == "diff":
+                    success, body, stderr = run_student(student_dir, flags, test_path)
+                    if not success:
+                        test_failed = True
+                        details = "Expected acceptance for diff test, got rejection"
+                    else:
+                        ok, diff_msg = check_diff_output(test_path, body)
+                        if not ok:
+                            test_failed = True
+                            details = diff_msg
+                elif mode == "opt":
+                    ok, opt_msg = check_opt_mode(student_dir, flags, test_path)
+                    if not ok:
+                        test_failed = True
+                        details = opt_msg
+                else:
+                    test_failed = True
+                    details = f"Unknown mode '{mode}'"
             except Exception as exc:
                 print("X", end="", flush=True)
                 failures += 1
@@ -170,29 +242,6 @@ def run_tests(
                 write_log(str(exc))
                 write_log("")
                 continue
-
-            test_failed = False
-            details = ""
-            if mode == "accept":
-                if not success:
-                    test_failed = True
-                    details = "Expected acceptance, got rejection"
-            elif mode == "reject":
-                if success:
-                    test_failed = True
-                    details = "Expected rejection, got acceptance"
-            elif mode == "diff":
-                if not success:
-                    test_failed = True
-                    details = "Expected acceptance for diff test, got rejection"
-                else:
-                    ok, diff_msg = check_diff_output(test_path, body)
-                    if not ok:
-                        test_failed = True
-                        details = diff_msg
-            else:
-                test_failed = True
-                details = f"Unknown mode '{mode}'"
 
             if test_failed:
                 failures += 1
