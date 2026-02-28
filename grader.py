@@ -2,6 +2,7 @@
 
 import argparse
 import difflib
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -13,6 +14,7 @@ except ModuleNotFoundError as exc:
 
 
 def load_config(path: Path) -> dict:
+    """Load grader configuration from a TOML file into a dict."""
     with path.open("rb") as f:
         return tomllib.load(f)
 
@@ -22,6 +24,7 @@ class ParseSuccessError(Exception):
 
 
 def parse_success(stdout: str) -> tuple[bool, str]:
+    """Parse compiler status from stdout and return (succeeded, body_without_last_line)."""
     parts = stdout.strip().rsplit("\n", 1)
     if len(parts) > 1:
         main_body, last_line = parts
@@ -40,6 +43,7 @@ def parse_success(stdout: str) -> tuple[bool, str]:
 
 
 def run_student(student_dir: Path, flags: str, test_file: Path, timeout: int = 60) -> tuple[bool, str, str]:
+    """Run student compiler for one test and return (succeeded, stdout_body, stderr)."""
     result = subprocess.run(
         [
             "make",
@@ -72,6 +76,7 @@ def run_student(student_dir: Path, flags: str, test_file: Path, timeout: int = 6
 
 
 def get_homework(config: dict, hw: str | None) -> tuple[str, dict]:
+    """Resolve homework key (explicit or current) and return (key, homework_config)."""
     hw_name = hw or config["current"]
     if hw_name not in config:
         raise KeyError(f"Unknown homework '{hw_name}'")
@@ -79,6 +84,7 @@ def get_homework(config: dict, hw: str | None) -> tuple[str, dict]:
 
 
 def resolve_parts(homework: dict, selected_part: int | None) -> list[tuple[int, dict]]:
+    """Return selected parts as (1-based index, part_config) pairs."""
     parts = homework.get("parts", [])
     if selected_part is None:
         return list(enumerate(parts, start=1))
@@ -88,16 +94,33 @@ def resolve_parts(homework: dict, selected_part: int | None) -> list[tuple[int, 
 
 
 def count_parts(config: dict, hw: str | None) -> int:
+    """Count configured parts for the selected homework."""
     _, homework = get_homework(config, hw)
     return len(homework.get("parts", []))
 
 
 def check_diff_output(test_file: Path, actual_body: str) -> tuple[bool, str]:
+    """Compare test output against <test>.expected without pretty-print normalization."""
     expected_file = Path(str(test_file) + ".expected")
+    return check_expected_output(expected_file, actual_body, pprinted=False)
+
+
+def unpretty(text: str) -> str:
+    """Collapse pretty-printed s-expression indentation into single-line spacing."""
+    return re.sub(r"\n\s+", " ", text)
+
+
+def check_expected_output(expected_file: Path, actual_body: str, pprinted: bool = False) -> tuple[bool, str]:
+    """Compare actual output with expected file, optionally un-pretty-printing both."""
     if not expected_file.exists():
         return False, f"Missing expected file: {expected_file}"
-    expected = expected_file.read_text().strip().splitlines()
-    actual = actual_body.strip().splitlines()
+    expected_text = expected_file.read_text().strip()
+    actual_text = actual_body.strip()
+    if pprinted:
+        expected_text = unpretty(expected_text)
+        actual_text = unpretty(actual_text)
+    expected = expected_text.splitlines()
+    actual = actual_text.splitlines()
     if expected == actual:
         return True, ""
     delta = "\n".join(
@@ -113,34 +136,15 @@ def check_diff_output(test_file: Path, actual_body: str) -> tuple[bool, str]:
     return False, delta
 
 
-def check_expected_output(expected_file: Path, actual_body: str) -> tuple[bool, str]:
-    if not expected_file.exists():
-        return False, f"Missing expected file: {expected_file}"
-    expected = expected_file.read_text().strip().splitlines()
-    actual = actual_body.strip().splitlines()
-    if expected == actual:
-        return True, ""
-    delta = "\n".join(
-        difflib.unified_diff(
-            expected,
-            actual,
-            fromfile=str(expected_file.name),
-            tofile="student-output",
-            lineterm="",
-            n=3,
-        )
-    )
-    return False, delta
-
-
-def check_opt_mode(student_dir: Path, flags: str, test_path: Path) -> tuple[bool, str]:
+def check_opt_mode(student_dir: Path, flags: str, test_path: Path, pprinted: bool = False) -> tuple[bool, str]:
+    """Run and verify optimizer tests against .expected and .expected.opt outputs."""
     expected_o0 = Path(str(test_path) + ".expected")
     expected_opt = Path(str(test_path) + ".expected.opt")
 
     success_o0, body_o0, _ = run_student(student_dir, "-s", test_path)
     if not success_o0:
         return False, "Expected acceptance for opt baseline (-s), got rejection"
-    ok_o0, msg_o0 = check_expected_output(expected_o0, body_o0)
+    ok_o0, msg_o0 = check_expected_output(expected_o0, body_o0, pprinted=pprinted)
     if not ok_o0:
         return False, f"Baseline (-s) mismatch:\n{msg_o0}"
 
@@ -148,7 +152,7 @@ def check_opt_mode(student_dir: Path, flags: str, test_path: Path) -> tuple[bool
     success_opt, body_opt, _ = run_student(student_dir, opt_flags, test_path)
     if not success_opt:
         return False, f"Expected acceptance for optimized run ({opt_flags}), got rejection"
-    ok_opt, msg_opt = check_expected_output(expected_opt, body_opt)
+    ok_opt, msg_opt = check_expected_output(expected_opt, body_opt, pprinted=pprinted)
     if not ok_opt:
         return False, f"Optimized ({opt_flags}) mismatch:\n{msg_opt}"
 
@@ -163,6 +167,7 @@ def run_tests(
     selected_part: int | None,
     log_path: Path | None,
 ) -> int:
+    """Run tests for selected homework/parts and return shell-style exit code."""
     hw_name, homework = get_homework(config, hw)
     hw_flags = homework.get("flags", "")
     part_entries = resolve_parts(homework, selected_part)
@@ -176,6 +181,7 @@ def run_tests(
         log_file = log_path.open("w", encoding="utf-8")
 
     def write_log(text: str) -> None:
+        """Record diagnostic text in memory and optionally write it to the log file."""
         buffered_logs.append(text if text.endswith("\n") else text + "\n")
         if log_file is not None:
             log_file.write(text)
@@ -186,6 +192,7 @@ def run_tests(
         part_dir = tests_root / part["path"]
         mode = part["mode"]
         flags = part.get("flags", hw_flags)
+        pprinted = bool(part.get("pprinted", False))
 
         print(f"Homework {hw_name} part {idx} ", end="", flush=True)
         if not part_dir.exists():
@@ -223,12 +230,13 @@ def run_tests(
                         test_failed = True
                         details = "Expected acceptance for diff test, got rejection"
                     else:
-                        ok, diff_msg = check_diff_output(test_path, body)
+                        expected_file = Path(str(test_path) + ".expected")
+                        ok, diff_msg = check_expected_output(expected_file, body, pprinted=pprinted)
                         if not ok:
                             test_failed = True
                             details = diff_msg
                 elif mode == "opt":
-                    ok, opt_msg = check_opt_mode(student_dir, flags, test_path)
+                    ok, opt_msg = check_opt_mode(student_dir, flags, test_path, pprinted=pprinted)
                     if not ok:
                         test_failed = True
                         details = opt_msg
@@ -246,7 +254,11 @@ def run_tests(
             if test_failed:
                 failures += 1
                 print("F", end="", flush=True)
-                write_log(f"[part {idx}] {test_path.name}: {details}")
+                if "\n" in details:
+                    write_log(f"[part {idx}] {test_path.name}:")
+                    write_log(details)
+                else:
+                    write_log(f"[part {idx}] {test_path.name}: {details}")
                 if stderr.strip():
                     write_log("[stderr]")
                     write_log(stderr)
@@ -268,6 +280,7 @@ def run_tests(
 
 
 def main() -> int:
+    """Parse CLI arguments and execute the selected grader subcommand."""
     default_config = Path(__file__).resolve().parent / "homeworks.toml"
     default_tests_root = Path(__file__).resolve().parent
     parser = argparse.ArgumentParser(description="Load grader TOML config")

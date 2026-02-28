@@ -23,11 +23,13 @@ flags = "-l"
 mode = "diff"
 path = "hw3/ok"
 flags = "-p"
+pprinted = true
 
 [[hw3.parts]]
 mode = "diff"
 path = "hw3/ok-fuzzer"
 flags = "-p"
+pprinted = true
 
 [[hw3.parts]]
 mode = "reject"
@@ -50,11 +52,13 @@ flags = "-p"
 mode = "diff"
 path = "hw4/ok"
 flags = "-p"
+pprinted = true
 
 [[hw4.parts]]
 mode = "diff"
 path = "hw4/ok-fuzzer"
 flags = "-p"
+pprinted = true
 
 [[hw4.parts]]
 mode = "reject"
@@ -77,11 +81,13 @@ flags = "-p"
 mode = "diff"
 path = "hw5/ok"
 flags = "-p"
+pprinted = true
 
 [[hw5.parts]]
 mode = "diff"
 path = "hw5/ok-fuzzer"
 flags = "-p"
+pprinted = true
 
 [[hw5.parts]]
 mode = "reject"
@@ -104,11 +110,13 @@ flags = "-p"
 mode = "diff"
 path = "hw6/ok"
 flags = "-t"
+pprinted = true
 
 [[hw6.parts]]
 mode = "diff"
 path = "hw6/ok-fuzzer"
 flags = "-t"
+pprinted = true
 
 [[hw6.parts]]
 mode = "reject"
@@ -131,6 +139,7 @@ flags = "-t"
 mode = "diff"
 path = "hw7/ok"
 flags = "-t"
+pprinted = true
 
 [[hw7.parts]]
 mode = "reject"
@@ -141,6 +150,7 @@ flags = "-t"
 mode = "diff"
 path = "hw7/ok-fuzzer"
 flags = "-t"
+pprinted = true
 
 [[hw7.parts]]
 mode = "reject"
