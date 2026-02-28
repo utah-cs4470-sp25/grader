@@ -63,13 +63,13 @@ def run_student(student_dir: Path, flags: str, test_file: Path, timeout: int = 6
         success, body = parse_success(result.stdout)
     except ParseSuccessError as exc:
         parts = [str(exc)]
-        parts.append("--- stdout ---")
+        parts.append("-- stdout --")
         if result.stdout.strip():
             parts.append(result.stdout)
         else:
             parts.append("<empty>")
         if result.stderr.strip():
-            parts.append("--- stderr ---")
+            parts.append("-- stderr --")
             parts.append(result.stderr)
         raise RuntimeError("\n".join(parts)) from exc
     return success, body, result.stderr
@@ -251,18 +251,18 @@ def run_tests(
                 write_log("")
                 continue
 
-            if test_failed:
-                failures += 1
-                print("F", end="", flush=True)
-                if "\n" in details:
-                    write_log(f"[part {idx}] {test_path.name}:")
-                    write_log(details)
-                else:
-                    write_log(f"[part {idx}] {test_path.name}: {details}")
-                if stderr.strip():
-                    write_log("[stderr]")
-                    write_log(stderr)
-                write_log("")
+                if test_failed:
+                    failures += 1
+                    print("F", end="", flush=True)
+                    if "\n" in details:
+                        write_log(f"[part {idx}] {test_path.name}:")
+                        write_log(details)
+                    else:
+                        write_log(f"[part {idx}] {test_path.name}: {details}")
+                    if stderr.strip():
+                        write_log("-- stderr --")
+                        write_log(stderr)
+                    write_log("")
             else:
                 print(".", end="", flush=True)
 
