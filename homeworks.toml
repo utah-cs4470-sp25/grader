@@ -1,0 +1,16 @@
+current = "hw2"
+
+[hw2]
+flags = "-l"
+
+[[hw2.parts]]
+mode = "diff"
+path = "hw2/lexer-tests1"
+
+[[hw2.parts]]
+mode = "accept"
+path = "hw2/lexer-tests2"
+
+[[hw2.parts]]
+mode = "reject"
+path = "hw2/lexer-tests3"
